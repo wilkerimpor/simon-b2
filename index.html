@@ -6,9 +6,10 @@
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<style>body{font-family:Inter,sans-serif}th{position:sticky;top:0;background:#f3f4f6}.aksi{position:sticky;right:0;background:inherit}thead .aksi{background:#f3f4f6;z-index:2}button{touch-action:manipulation}button:active{transform:scale(.96)}</style></head>
-<body class="bg-gray-50 text-gray-800"><div id="app" class="pb-24"><p class="p-8 text-center">Memuat…</p></div>
-<nav id="nav" class="fixed bottom-0 inset-x-0 bg-white border-t flex gap-2 overflow-x-auto p-2"></nav>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+<style>.swal2-popup{border-radius:16px!important}.swal2-confirm{background:#2563eb!important}#l .border{border-radius:12px;box-shadow:0 1px 3px #0001}#t th,#t td{border-right:1px solid #e5e7eb}body{font-family:Inter,sans-serif}th{position:sticky;top:0;background:#f3f4f6}.aksi{position:sticky;left:0;background:inherit}thead .aksi{z-index:2}th{z-index:1}button{touch-action:manipulation}button:active{transform:scale(.96)}</style></head>
+<body class="bg-gray-100 text-gray-800"><div id="app" class="pb-24"><p class="p-8 text-center">Memuat…</p></div>
+<nav id="nav" class="fixed bottom-0 inset-x-0 bg-white border-t flex gap-1 overflow-x-auto p-2 z-10" style="padding-bottom:max(.5rem,env(safe-area-inset-bottom))"></nav>
 <script>
 const API = window.APP_CONFIG.GAS_URL;
 const $ = s => document.querySelector(s);
@@ -24,19 +25,24 @@ async function api(action, data) {
 }
 function keluar() { sessionStorage.removeItem('simon'); S = {}; C = {}; publik(); }
 
+const IKON = { BDN: 'box-archive', BMMN: 'list-check', Grafik: 'chart-column', Pengumuman: 'bullhorn', User: 'users', Log: 'clock-rotate-left', Keluar: 'right-from-bracket' };
+const ikon = n => `<i class="fa-solid fa-${n}" aria-hidden="true"></i>`;
+const kepala = judul => `<header class="bg-white border-b p-4 flex items-center gap-3"><span class="text-blue-700 text-xl">${ikon('plane')}</span><h1 class="font-bold text-lg flex-1">${judul}</h1><div class="text-right text-xs min-w-0"><b class="block truncate max-w-[9rem]">${esc(S.user.nama)}</b>${esc(S.user.role)}</div><span class="rounded-full bg-blue-100 text-blue-700 w-9 h-9 grid place-items-center">${ikon('user')}</span></header>`;
+
 async function publik() {
   $('#nav').hidden = true;
-  $('#app').innerHTML = `<header class="bg-blue-600 text-white p-6 text-center"><h1 class="text-2xl font-bold">SIMON-B2</h1><p>Monitoring BDN–BMMN · Bandara Halim Perdanakusuma</p></header>
-  <main class="max-w-2xl mx-auto p-4 space-y-4"><div id="g" class="flex justify-center min-h-[44px]"></div><h2 class="font-bold">Pengumuman Tata Tertib</h2><div id="p" class="space-y-3">Memuat…</div></main>`;
+  $('#app').innerHTML = `<header class="bg-white border-b p-4 flex items-center gap-3"><span class="rounded-lg bg-blue-100 text-blue-700 w-9 h-9 grid place-items-center">${ikon('plane')}</span><h1 class="font-bold truncate">SIMON-B2 - Bandara Internasional Halim Perdanakusuma</h1></header>
+  <main class="max-w-2xl mx-auto p-4 space-y-4"><section class="bg-white rounded-xl shadow p-4 flex gap-3"><span class="rounded-lg bg-blue-50 text-blue-700 w-10 h-10 shrink-0 grid place-items-center">${ikon('bullhorn')}</span><div><h2 class="font-bold text-lg">Pengumuman Resmi &amp; Tata Tertib</h2><p class="text-sm text-gray-600">Informasi prosedur pelayanan dan penyelesaian barang di Bandara Internasional Halim Perdanakusuma.</p><span class="inline-block mt-2 text-xs bg-blue-50 text-blue-700 rounded-full px-3 py-1">${ikon('shield-halved')} Informasi Publik</span></div></section><div id="p" class="space-y-4">Memuat…</div></main>
+  <div class="fixed bottom-0 inset-x-0 bg-white border-t p-3 flex justify-center min-h-[68px]" id="g"></div>`;
   api('pengumuman.publik').then(l => {
     const p = $('#p'); if (!p) return;
-    p.innerHTML = l.map(x => `<article class="bg-white rounded-xl shadow p-4"><h3 class="font-semibold">${esc(x.judul)}</h3><p class="whitespace-pre-line text-sm">${esc(x.isi)}</p><div class="flex gap-2 overflow-x-auto mt-2">${x.foto.map(f => { const u = 'https://drive.google.com/thumbnail?sz=w1280&id=' + encodeURIComponent(f); return `<img src="${u}" loading="lazy" alt="Foto pengumuman" class="h-28 rounded" onclick="Swal.fire({imageUrl:this.src,width:'95%',showConfirmButton:false,showCloseButton:true})">`; }).join('')}</div></article>`).join('') || 'Belum ada pengumuman.';
+    p.innerHTML = l.map((x, i) => { const j = /bmmn/i.test(x.judul) ? ['BMMN', 'bg-green-100 text-green-800'] : /bdn/i.test(x.judul) ? ['BDN', 'bg-orange-100 text-orange-800'] : ['INFO', 'bg-blue-100 text-blue-800']; return `<article class="bg-white rounded-xl shadow p-4"><h3 class="font-bold flex gap-3 items-start mb-2"><span class="text-xs rounded px-2 py-1 ${j[1]}">${j[0]}</span>${i + 1}. ${esc(x.judul)}</h3><p class="whitespace-pre-line text-sm">${esc(x.isi)}</p><div class="flex gap-2 overflow-x-auto mt-2">${x.foto.map(f => { const u = 'https://drive.google.com/thumbnail?sz=w1280&id=' + encodeURIComponent(f); return `<img src="${u}" loading="lazy" alt="Foto pengumuman" class="h-28 rounded" onclick="Swal.fire({imageUrl:this.src,width:'95%',showConfirmButton:false,showCloseButton:true})">`; }).join('')}</div></article>`; }).join('') || 'Belum ada pengumuman.';
   }).catch(e => toast(e.message));
   try {
     const { clientId } = await api('auth.config');
     const tunggu = () => { if (!window.google) return setTimeout(tunggu, 100);
       google.accounts.id.initialize({ client_id: clientId, callback: r => login(r.credential) });
-      if ($('#g')) google.accounts.id.renderButton($('#g'), { theme: 'filled_blue', size: 'large', text: 'signin_with' }); };
+      if ($('#g')) google.accounts.id.renderButton($('#g'), { theme: 'filled_blue', size: 'large', text: 'signin_with', width: Math.min(400, innerWidth - 32) }); };
     tunggu();
   } catch (e) { toast(e.message); }
 }
@@ -60,13 +66,15 @@ async function login(idToken) {
 function tampil() {
   const tulis = S.user.role !== 'Pemantau Data';
   $('#nav').hidden = false;
-  $('#nav').innerHTML = ['BDN', 'BMMN', 'Grafik', ...(tulis ? ['Pengumuman', 'User'] : []), ...(S.user.role === 'Superuser' ? ['Log'] : []), 'Keluar'].map(t => `<button data-t="${t}" class="flex-1 shrink-0 px-4 py-3 rounded-lg font-semibold ${t === tab ? (t === 'BDN' ? 'bg-orange-600 text-white' : t === 'BMMN' ? 'bg-green-600 text-white' : 'bg-blue-600 text-white') : 'bg-gray-100'}">${t}</button>`).join('');
+  $('#nav').innerHTML = ['BDN', 'BMMN', 'Grafik', ...(tulis ? ['Pengumuman', 'User'] : []), ...(S.user.role === 'Superuser' ? ['Log'] : []), 'Keluar'].map(t => `<button data-t="${t}" class="flex-1 shrink-0 min-w-[64px] px-2 py-1 rounded-xl text-xs font-semibold ${t === tab ? 'bg-blue-100 text-blue-700' : 'text-gray-600'}"><span class="block text-lg">${ikon(IKON[t])}</span>${t}</button>`).join('');
   if (tab !== 'BDN' && tab !== 'BMMN') return lain();
-  $('#app').innerHTML = `<header class="${tab === 'BDN' ? 'bg-orange-600' : 'bg-green-600'} text-white p-4"><b>Data ${tab}</b><p class="text-sm">${esc(S.user.nama)} · ${esc(S.user.role)}</p></header>
-  <div class="p-3 space-y-2"><div class="flex gap-2 flex-wrap"><input id="q" value="${esc(cari)}" placeholder="Cari…" class="border rounded-lg p-2 flex-1">
-  ${tulis ? '<button data-a="baru" class="bg-blue-600 text-white rounded-lg px-3">+ Tambah</button><button data-a="impor" class="border rounded-lg px-3">Impor Excel</button>' : ''}<button data-a="excel" class="border rounded-lg px-3 py-2">Unduh Excel</button></div>
-  ${tab === 'BDN' ? '<p class="text-xs"><span class="bg-sky-100 px-2">Selesai</span> <span class="bg-yellow-100 px-2">Masa tunggu</span> <span class="bg-green-100 px-2">Mulai penetapan BMMN (kategori BKC)</span></p>' : ''}
-  <div id="t" class="overflow-auto max-h-[65vh] bg-white border rounded-lg"></div></div>`;
+  const B = tab === 'BDN', btn = 'shrink-0 rounded-lg px-4 py-3 font-semibold border';
+  const pil = (c, t) => `<span class="shrink-0 rounded-full px-3 py-1 border ${c}">${ikon('circle')} ${t}</span>`;
+  $('#app').innerHTML = `${kepala('Dashboard ' + tab)}
+  <div class="p-3 space-y-3"><label class="flex items-center gap-3 bg-white border rounded-xl px-4 shadow-sm">${ikon('magnifying-glass')}<input id="q" value="${esc(cari)}" placeholder="Cari data ${tab}…" class="py-3 flex-1 outline-none min-w-0"></label>
+  <div class="flex gap-3 overflow-x-auto">${tulis ? `<button data-a="baru" class="${btn} text-white ${B ? 'bg-orange-600 border-orange-600' : 'bg-green-700 border-green-700'}">${ikon('plus')} Tambah</button><button data-a="impor" class="${btn} bg-white text-green-700 border-green-600">${ikon('file-import')} Import Excel</button>` : ''}<button data-a="excel" class="${btn} bg-white text-blue-700 border-blue-600">${ikon('download')} Unduh Excel</button></div>
+  ${B ? `<div class="flex gap-2 overflow-x-auto text-xs">${pil('bg-yellow-100 text-yellow-800', 'Masa Tunggu')}${pil('bg-green-100 text-green-800', 'Siap BMMN')}${pil('bg-sky-100 text-sky-800', 'Selesai')}${pil('bg-white text-gray-600', 'Lainnya')}</div>` : ''}
+  <div id="t" class="overflow-auto max-h-[62vh] bg-white border rounded-xl shadow-sm"></div></div>`;
   $('#q').oninput = e => { cari = e.target.value; batas = 100; tabel(); };
   tabel();
 }
@@ -74,8 +82,9 @@ function tabel() {
   const d = S[tab]; if (!d) return;
   const tulis = S.user.role !== 'Pemantau Data', q = cari.toLowerCase();
   const rows = d.rows.filter(r => !q || d.head.some(k => String(r[k]).toLowerCase().includes(q)));
-  const warna = { biru: 'bg-sky-100', kuning: 'bg-yellow-100', hijau: 'bg-green-100' };
-  $('#t').innerHTML = `<table class="text-sm whitespace-nowrap w-full"><thead><tr>${d.head.map(k => `<th class="p-2 text-left">${esc(k)}</th>`).join('')}${tulis ? '<th class="aksi p-2">Aksi</th>' : ''}</tr></thead><tbody>${rows.slice(0, batas).map(r => `<tr class="border-t ${warna[r._w] || 'bg-white'}">${d.head.map(k => `<td class="p-2 max-w-xs truncate">${esc(r[k])}</td>`).join('')}${tulis ? `<td class="aksi p-2"><button data-a="ubah" data-id="${esc(r.ID)}" class="text-blue-600 mr-3">Ubah</button><button data-a="hapus" data-id="${esc(r.ID)}" class="text-red-600">Hapus</button></td>` : ''}</tr>`).join('')}</tbody></table>${rows.length > batas ? '<button data-a="lagi" class="w-full p-3 text-blue-600">Tampilkan lagi</button>' : ''}${rows.length ? '' : '<p class="p-4 text-center">Tidak ada data.</p>'}`;
+  const warna = { biru: 'bg-sky-100 text-sky-900', kuning: 'bg-yellow-100 text-yellow-900', hijau: 'bg-green-100 text-green-900' };
+  const kop = tab === 'BDN' ? 'bg-orange-100 text-orange-900' : 'bg-green-100 text-green-900';
+  $('#t').innerHTML = `<table class="text-sm whitespace-nowrap w-full"><thead><tr>${(tulis ? ['Aksi', ...d.head] : d.head).map((k, i) => `<th class="p-3 text-left !${kop.split(' ')[0]} ${kop} ${tulis && !i ? 'aksi' : ''}">${esc(k)}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, batas).map(r => `<tr class="border-t ${warna[r._w] || 'bg-white'}">${tulis ? `<td class="aksi px-1"><button data-a="ubah" data-id="${esc(r.ID)}" aria-label="Ubah" class="text-blue-700 p-3">${ikon('pen-to-square')}</button><button data-a="hapus" data-id="${esc(r.ID)}" aria-label="Hapus" class="text-red-600 p-3">${ikon('trash')}</button></td>` : ''}${d.head.map(k => `<td class="p-3 max-w-xs truncate">${esc(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>${rows.length > batas ? '<button data-a="lagi" class="w-full p-3 text-blue-600">Tampilkan lagi</button>' : ''}${rows.length ? '' : '<p class="p-4 text-center">Tidak ada data.</p>'}`;
 }
 async function form(id) {
   const modul = tab, d = S[modul], old = d.rows.find(r => r.ID === id) || {};
@@ -120,7 +129,7 @@ const SUMBER = { Pengumuman: 'pengumuman.list', User: 'user.list', Log: 'log.lis
 
 async function lain() {
   const t = tab;
-  $('#app').innerHTML = `<header class="bg-blue-600 text-white p-4"><b>${t}</b></header><div class="p-3 space-y-3"><div id="alat"></div><div id="l">Memuat…</div></div>`;
+  $('#app').innerHTML = `${kepala(t)}<div class="p-3 space-y-3"><div id="alat"></div><div id="l">Memuat…</div></div>`;
   if (t === 'Grafik') return grafik();
   if (t === 'User') { $('#alat').innerHTML = `<input id="fu" class="border rounded-lg p-2 w-full" placeholder="Cari user…" value="${esc(F.u)}">`; }
   if (t === 'Pengumuman') $('#alat').innerHTML = tombol('pBaru', '', '+ Tambah Pengumuman');
