@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SIMON-B2 · Halim Perdanakusuma</title>
+<script src="config.js"></script>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>body{font-family:Inter,sans-serif}th{position:sticky;top:0;background:#f3f4f6}.aksi{position:sticky;right:0;background:inherit}thead .aksi{background:#f3f4f6;z-index:2}button{touch-action:manipulation}button:active{transform:scale(.96)}</style></head>
+<body class="bg-gray-50 text-gray-800"><div id="app" class="pb-24"><p class="p-8 text-center">Memuat…</p></div>
+<nav id="nav" class="fixed bottom-0 inset-x-0 bg-white border-t flex gap-2 overflow-x-auto p-2"></nav>
+<script>
+const API = window.APP_CONFIG.GAS_URL;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S = JSON.parse(sessionStorage.getItem('simon') || '{}'), tab = 'BDN', cari = '', batas = 100;
+const simpan = () => { try { sessionStorage.setItem('simon', JSON.stringify(S)); } catch (e) {} };
+const toast = (title, icon = 'error') => Swal.fire({ toast: true, position: 'top', icon, title, timer: 3500, showConfirmButton: false });
+
+async function api(action, data) {
+  const r = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, data, token: S.token }) })).json();
+  if (!r.ok) { if (r.error === 'SESI') { keluar(); throw Error('Sesi berakhir, silakan login lagi'); } throw Error(r.error); }
+  return r.data;
+}
+function keluar() { sessionStorage.removeItem('simon'); S = {}; C = {}; publik(); }
+
+async function publik() {
+  $('#nav').hidden = true;
+  $('#app').innerHTML = `<header class="bg-blue-600 text-white p-6 text-center"><h1 class="text-2xl font-bold">SIMON-B2</h1><p>Monitoring BDN–BMMN · Bandara Halim Perdanakusuma</p></header>
+  <main class="max-w-2xl mx-auto p-4 space-y-4"><div id="g" class="flex justify-center min-h-[44px]"></div><h2 class="font-bold">Pengumuman Tata Tertib</h2><div id="p" class="space-y-3">Memuat…</div></main>`;
+  api('pengumuman.publik').then(l => {
+    const p = $('#p'); if (!p) return;
+    p.innerHTML = l.map(x => `<article class="bg-white rounded-xl shadow p-4"><h3 class="font-semibold">${esc(x.judul)}</h3><p class="whitespace-pre-line text-sm">${esc(x.isi)}</p><div class="flex gap-2 overflow-x-auto mt-2">${x.foto.map(f => { const u = 'https://drive.google.com/thumbnail?sz=w1280&id=' + encodeURIComponent(f); return `<img src="${u}" loading="lazy" alt="Foto pengumuman" class="h-28 rounded" onclick="Swal.fire({imageUrl:this.src,width:'95%',showConfirmButton:false,showCloseButton:true})">`; }).join('')}</div></article>`).join('') || 'Belum ada pengumuman.';
+  }).catch(e => toast(e.message));
+  try {
+    const { clientId } = await api('auth.config');
+    const tunggu = () => { if (!window.google) return setTimeout(tunggu, 100);
+      google.accounts.id.initialize({ client_id: clientId, callback: r => login(r.credential) });
+      if ($('#g')) google.accounts.id.renderButton($('#g'), { theme: 'filled_blue', size: 'large', text: 'signin_with' }); };
+    tunggu();
+  } catch (e) { toast(e.message); }
+}
+async function login(idToken) {
+  try {
+    Swal.showLoading();
+    let r = await api('auth.google', { idToken });
+    if (r.daftar) {
+      const f = await Swal.fire({ title: 'Registrasi', confirmButtonText: 'Daftar', showCancelButton: true,
+        html: `<input id="rn" class="swal2-input" placeholder="Nama Lengkap"><input id="ri" class="swal2-input" inputmode="numeric" maxlength="18" placeholder="NIP (opsional)"><input class="swal2-input" value="${esc(r.email)}" disabled>`,
+        preConfirm: () => $('#rn').value.trim() ? { nama: $('#rn').value, nip: $('#ri').value } : Swal.showValidationMessage('Nama wajib diisi') });
+      if (!f.value) return;
+      Swal.showLoading();
+      r = await api('auth.register', { idToken, ...f.value });
+    }
+    S = r; simpan();
+    Object.assign(S, await api('data.all')); simpan(); Swal.close(); tampil();
+  } catch (e) { toast(e.message); }
+}
+
+function tampil() {
+  const tulis = S.user.role !== 'Pemantau Data';
+  $('#nav').hidden = false;
+  $('#nav').innerHTML = ['BDN', 'BMMN', 'Grafik', ...(tulis ? ['Pengumuman', 'User'] : []), ...(S.user.role === 'Superuser' ? ['Log'] : []), 'Keluar'].map(t => `<button data-t="${t}" class="flex-1 shrink-0 px-4 py-3 rounded-lg font-semibold ${t === tab ? (t === 'BDN' ? 'bg-orange-600 text-white' : t === 'BMMN' ? 'bg-green-600 text-white' : 'bg-blue-600 text-white') : 'bg-gray-100'}">${t}</button>`).join('');
+  if (tab !== 'BDN' && tab !== 'BMMN') return lain();
+  $('#app').innerHTML = `<header class="${tab === 'BDN' ? 'bg-orange-600' : 'bg-green-600'} text-white p-4"><b>Data ${tab}</b><p class="text-sm">${esc(S.user.nama)} · ${esc(S.user.role)}</p></header>
+  <div class="p-3 space-y-2"><div class="flex gap-2 flex-wrap"><input id="q" value="${esc(cari)}" placeholder="Cari…" class="border rounded-lg p-2 flex-1">
+  ${tulis ? '<button data-a="baru" class="bg-blue-600 text-white rounded-lg px-3">+ Tambah</button><button data-a="impor" class="border rounded-lg px-3">Impor Excel</button>' : ''}<button data-a="excel" class="border rounded-lg px-3 py-2">Unduh Excel</button></div>
+  ${tab === 'BDN' ? '<p class="text-xs"><span class="bg-sky-100 px-2">Selesai</span> <span class="bg-yellow-100 px-2">Masa tunggu</span> <span class="bg-green-100 px-2">Mulai penetapan BMMN (kategori BKC)</span></p>' : ''}
+  <div id="t" class="overflow-auto max-h-[65vh] bg-white border rounded-lg"></div></div>`;
+  $('#q').oninput = e => { cari = e.target.value; batas = 100; tabel(); };
+  tabel();
+}
+function tabel() {
+  const d = S[tab]; if (!d) return;
+  const tulis = S.user.role !== 'Pemantau Data', q = cari.toLowerCase();
+  const rows = d.rows.filter(r => !q || d.head.some(k => String(r[k]).toLowerCase().includes(q)));
+  const warna = { biru: 'bg-sky-100', kuning: 'bg-yellow-100', hijau: 'bg-green-100' };
+  $('#t').innerHTML = `<table class="text-sm whitespace-nowrap w-full"><thead><tr>${d.head.map(k => `<th class="p-2 text-left">${esc(k)}</th>`).join('')}${tulis ? '<th class="aksi p-2">Aksi</th>' : ''}</tr></thead><tbody>${rows.slice(0, batas).map(r => `<tr class="border-t ${warna[r._w] || 'bg-white'}">${d.head.map(k => `<td class="p-2 max-w-xs truncate">${esc(r[k])}</td>`).join('')}${tulis ? `<td class="aksi p-2"><button data-a="ubah" data-id="${esc(r.ID)}" class="text-blue-600 mr-3">Ubah</button><button data-a="hapus" data-id="${esc(r.ID)}" class="text-red-600">Hapus</button></td>` : ''}</tr>`).join('')}</tbody></table>${rows.length > batas ? '<button data-a="lagi" class="w-full p-3 text-blue-600">Tampilkan lagi</button>' : ''}${rows.length ? '' : '<p class="p-4 text-center">Tidak ada data.</p>'}`;
+}
+async function form(id) {
+  const modul = tab, d = S[modul], old = d.rows.find(r => r.ID === id) || {};
+  const kolom = d.head.filter(k => !['No', 'Masa Tunggu', 'Penyelesaian'].includes(k));
+  const f = await Swal.fire({ title: (id ? 'Ubah ' : 'Tambah ') + modul, showCancelButton: true, confirmButtonText: 'Simpan', cancelButtonText: 'Batal', showLoaderOnConfirm: true, allowOutsideClick: false,
+    html: (modul === 'BDN' ? '<datalist id="kat"><option value="BKC &amp; barang lain yg berasal dari pelanggar tidak dikenal"></datalist>' : '') + kolom.map((k, i) => `<label class="block text-left text-sm mt-2">${esc(k)}<input data-k="${i}" class="border rounded w-full p-2" ${k === 'Kategori BDN' ? 'list="kat"' : ''} ${/^Tanggal/.test(k) ? 'placeholder="dd-mm-yyyy"' : ''} value="${esc(old[k])}"></label>`).join(''),
+    preConfirm: async () => {
+      const row = {}; document.querySelectorAll('[data-k]').forEach(x => row[kolom[x.dataset.k]] = x.value);
+      try { return await api('data.save', { modul, id, row }); } catch (e) { Swal.showValidationMessage(esc(e.message)); return false; }
+    } });
+  if (f.value) { Object.assign(S, f.value); simpan(); tampil(); toast('Tersimpan', 'success'); }
+}
+async function excel() {
+  const modul = tab, d = S[modul];
+  await pustaka('XLSX');
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([d.head, ...d.rows.map(r => d.head.map(k => r[k]))]), modul);
+  XLSX.writeFile(wb, `SIMON-B2_${modul}.xlsx`);
+  api('export.log', { modul }).catch(e => toast(e.message));
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-t],[data-a]'); if (!b) return;
+  const { t, a, id } = b.dataset;
+  if (t) { if (t === 'Keluar') return keluar(); tab = t; cari = ''; batas = 100; return tampil(); }
+  try {
+    if (a === 'lagi') { batas += 100; tabel(); }
+    else if (a === 'excel') await excel();
+    else if (a === 'impor') await impor();
+    else if (AKSI[a]) await AKSI[a](id, b);
+    else if (a === 'baru' || a === 'ubah') await form(id);
+    else if (a === 'hapus' && (await Swal.fire({ title: 'Hapus data ini?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Hapus' })).isConfirmed) {
+      Object.assign(S, await api('data.delete', { modul: tab, id })); simpan(); tampil();
+    }
+  } catch (x) { toast(x.message); }
+});
+let C = {}, F = { u: '', a: '', t: '' };
+const URL_LIB = { XLSX: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', Chart: 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js' };
+const pustaka = n => window[n] || new Promise((ok, no) => { const s = document.createElement('script'); s.src = URL_LIB[n]; s.onload = ok; s.onerror = () => no(Error('Gagal memuat pustaka')); document.head.append(s); });
+const tanya = async title => (await Swal.fire({ title, showCancelButton: true, confirmButtonText: 'Ya', cancelButtonText: 'Batal' })).isConfirmed;
+const tombol = (a, id, label, warna = 'text-blue-600') => `<button data-a="${a}" data-id="${esc(id)}" class="${warna} p-2">${label}</button>`;
+const SUMBER = { Pengumuman: 'pengumuman.list', User: 'user.list', Log: 'log.list' };
+
+async function lain() {
+  const t = tab;
+  $('#app').innerHTML = `<header class="bg-blue-600 text-white p-4"><b>${t}</b></header><div class="p-3 space-y-3"><div id="alat"></div><div id="l">Memuat…</div></div>`;
+  if (t === 'Grafik') return grafik();
+  if (t === 'User') { $('#alat').innerHTML = `<input id="fu" class="border rounded-lg p-2 w-full" placeholder="Cari user…" value="${esc(F.u)}">`; }
+  if (t === 'Pengumuman') $('#alat').innerHTML = tombol('pBaru', '', '+ Tambah Pengumuman');
+  if (t === 'Log') $('#alat').innerHTML = [['fu', 'u', 'User'], ['fa', 'a', 'Aksi'], ['ft', 't', 'Tanggal dd-mm-yyyy']].map(x => `<input id="${x[0]}" data-f="${x[1]}" class="border rounded-lg p-2 mr-1" placeholder="${x[2]}" value="${esc(F[x[1]])}">`).join('');
+  $('#alat').oninput = e => { F[e.target.dataset.f || 'u'] = e.target.value; if (C[t]) isi(); };
+  if (C[t]) isi();
+  try { C[t] = await api(SUMBER[t]); if (tab === t) isi(); } catch (e) { toast(e.message); }
+}
+function isi() {
+  const l = $('#l'), d = C[tab], ada = (v, q) => String(v).toLowerCase().includes(q.toLowerCase());
+  if (!l || !d) return;
+  let html = '';
+  if (tab === 'Pengumuman') html = d.map(p => `<article class="bg-white border rounded-lg p-3 mb-2"><b>${esc(p.urutan)}. ${esc(p.judul)}</b> ${p.tampil === 'TIDAK' ? '<span class="text-xs text-red-600">(disembunyikan)</span>' : ''}<p class="text-sm whitespace-pre-line">${esc(p.isi)}</p><div class="flex gap-2 overflow-x-auto">${p.foto.map(f => `<div class="shrink-0"><img alt="Foto" class="h-20 rounded" src="https://drive.google.com/thumbnail?sz=w320&id=${encodeURIComponent(f.file_id)}">${tombol('fHapus', f.id, 'Hapus', 'text-red-600')}</div>`).join('')}</div>${p.foto.length < 5 ? tombol('fTambah', p.id, 'Tambah Foto') : ''}${tombol('pUbah', p.id, 'Ubah')}${tombol('pHapus', p.id, 'Hapus', 'text-red-600')}</article>`).join('');
+  if (tab === 'User') html = d.filter(x => ada(x.nama + x.email + x.nip, F.u)).map(x => {
+    const kunci = S.user.role !== 'Superuser' && (x.role === 'Superuser' || x.email === S.user.email);
+    const roles = ['Pemantau Data', 'Pengelola Data', ...(S.user.role === 'Superuser' || x.role === 'Superuser' ? ['Superuser'] : [])];
+    return `<div class="bg-white border rounded-lg p-3 mb-2 text-sm"><b>${esc(x.nama)}</b><br>${esc(x.email)} ${esc(x.nip)}<br><select data-role="${esc(x.email)}" class="border rounded p-2" ${kunci ? 'disabled' : ''}>${roles.map(r => `<option ${r === x.role ? 'selected' : ''}>${r}</option>`).join('')}</select> ${esc(x.status)} ${kunci ? '' : tombol('uStatus', x.email, x.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan')}</div>`;
+  }).join('');
+  if (tab === 'Log') html = d.filter(x => ada(x.nama + x.email, F.u) && ada(x.action, F.a) && ada(x.timestamp, F.t)).slice(0, 300).map(x => `<div class="bg-white border rounded-lg p-2 mb-1 text-sm"><b>${esc(x.action)}</b> · ${esc(x.module)} · ${esc(x.timestamp)}<br>${esc(x.nama)} (${esc(x.email)}) ${esc(x.details)}</div>`).join('');
+  l.innerHTML = html || 'Tidak ada data.';
+}
+async function kirim(aksi, data) {
+  const t = tab; Swal.fire({ title: 'Menyimpan…', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  C[t] = await api(aksi, data); Swal.close(); if (tab === t) isi();
+}
+async function formP(id) {
+  const p = (C.Pengumuman || []).find(x => x.id === id) || { urutan: (C.Pengumuman || []).length + 1 };
+  const f = await Swal.fire({ title: 'Pengumuman', showCancelButton: true, confirmButtonText: 'Simpan',
+    html: `<input id="pj" class="swal2-input" placeholder="Judul" value="${esc(p.judul)}"><textarea id="pi" class="swal2-textarea" placeholder="Isi">${esc(p.isi)}</textarea><input id="pu" type="number" class="swal2-input" placeholder="Urutan" value="${esc(p.urutan)}"><select id="pt" class="swal2-select"><option value="YA">Tampilkan</option><option value="TIDAK" ${p.tampil === 'TIDAK' ? 'selected' : ''}>Sembunyikan</option></select>`,
+    preConfirm: () => ({ id, judul: $('#pj').value, isi: $('#pi').value, urutan: $('#pu').value, tampil: $('#pt').value }) });
+  if (f.value) await kirim('pengumuman.save', f.value);
+}
+async function fotoBaru(pengumuman_id) {
+  const { value: file } = await Swal.fire({ title: 'Tambah Foto', input: 'file', inputAttributes: { accept: 'image/jpeg,image/png,image/webp' }, showCancelButton: true });
+  if (!file) return;
+  const img = await createImageBitmap(file), k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+  c.width = img.width * k; c.height = img.height * k;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', .85);
+  if ((await Swal.fire({ imageUrl: url, showCancelButton: true, confirmButtonText: 'Unggah' })).isConfirmed) await kirim('foto.upload', { pengumuman_id, base64: url.split(',')[1] });
+}
+const AKSI = {
+  pBaru: () => formP(''), pUbah: formP, fTambah: fotoBaru,
+  pHapus: async id => { if (await tanya('Hapus pengumuman?')) await kirim('pengumuman.delete', { id }); },
+  fHapus: async foto => { if (await tanya('Hapus foto?')) await kirim('foto.delete', { foto }); },
+  uStatus: async email => { const x = C.User.find(y => y.email === email); if (await tanya('Ubah status ' + x.nama + '?')) await kirim('user.update', { email, status: x.status === 'Aktif' ? 'Nonaktif' : 'Aktif' }); }
+};
+document.addEventListener('change', async e => {
+  const email = e.target.dataset.role; if (!email) return;
+  try { await kirim('user.update', { email, role: e.target.value }); } catch (x) { Swal.close(); toast(x.message); isi(); }
+});
+
+async function impor() {
+  const modul = tab, head = S[modul].head.filter(k => !['No', 'Masa Tunggu', 'Penyelesaian'].includes(k));
+  const { value: file } = await Swal.fire({ title: 'Impor ' + modul, input: 'file', inputAttributes: { accept: '.xlsx,.xls' }, showCancelButton: true });
+  if (!file) return;
+  await pustaka('XLSX');
+  const wb = XLSX.read(await file.arrayBuffer(), { cellNF: true }), ws = wb.Sheets[wb.SheetNames[0]];
+  const R = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+  const teks = c => {
+    if (!c || c.v == null) return '';
+    if (c.t === 'n' && c.z && XLSX.SSF.is_date(c.z)) { const d = XLSX.SSF.parse_date_code(c.v); return [d.d, d.m].map(n => String(n).padStart(2, '0')).join('-') + '-' + d.y; }
+    return c.t === 'n' ? String(c.v).replace('.', ',') : String(c.v).trim();
+  };
+  const baris = [];
+  for (let r = R.s.r; r <= R.e.r; r++) { const b = []; for (let c = R.s.c; c <= R.e.c; c++) b.push(teks(ws[XLSX.utils.encode_cell({ r, c })])); baris.push(b); }
+  const h = baris.shift(), kurang = head.filter(k => !h.includes(k));
+  if (kurang.length) return Swal.fire('Header tidak sesuai', esc('Kolom tidak ditemukan: ' + kurang.join(', ')), 'error');
+  const rows = baris.filter(b => b.some(v => v)).map(b => Object.fromEntries(head.map(k => [k, b[h.indexOf(k)]])));
+  if (!rows.length || !await tanya(`Impor ${rows.length} baris ke ${modul}?`)) return;
+  let n = 0;
+  Swal.fire({ title: 'Mengimpor…', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    for (; n < rows.length; n += 200) Object.assign(S, await api('data.import', { modul, rows: rows.slice(n, n + 200) }));
+  } catch (e) { return Swal.fire('Impor terhenti', esc(`${n} baris pasti tersimpan. Periksa tabel sebelum mengulang. ${e.message}`), 'error'); }
+  simpan(); tampil(); toast(rows.length + ' baris diimpor', 'success');
+}
+
+async function grafik() {
+  await pustaka('Chart'); if (tab !== 'Grafik' || !S.BDN) return;
+  const label = ['Masih BDN', 'Jadi BMMN', 'Penyelesaian lain'], rows = S.BDN.rows;
+  const status = r => !r['Tanggal Dok. Penyelesaian BDN'] ? 0 : /bmmn/i.test(r['Jenis Penyelesaian BDN']) ? 1 : 2;
+  const unit = [...new Set(rows.map(r => r['Kode Satuan Barang']))].sort();
+  $('#l').innerHTML = `<h2 class="font-bold">Per baris data</h2><canvas id="c1"></canvas><h2 class="font-bold mt-4">Per jumlah barang</h2><label>Satuan <select id="sat" class="border rounded p-2">${unit.map(u => `<option value="${esc(u)}">${esc(u || '(kosong)')}</option>`).join('')}</select></label><canvas id="c2"></canvas><p id="lewat" class="text-sm"></p>`;
+  const buat = (id, data) => new Chart($(id), { type: 'bar', data: { labels: label, datasets: [{ data, backgroundColor: ['#ea580c', '#16a34a', '#2563eb'] }] }, options: { plugins: { legend: { display: false } } } });
+  const hitung = [0, 0, 0]; rows.forEach(r => hitung[status(r)]++); buat('#c1', hitung);
+  let c2;
+  const jumlah = () => {
+    const total = [0, 0, 0]; let lewat = 0;
+    rows.filter(r => r['Kode Satuan Barang'] === $('#sat').value).forEach(r => {
+      const v = String(r['Jumlah Barang']).trim();
+      if (/^(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/.test(v)) total[status(r)] += Number(v.replace(/\./g, '').replace(',', '.')); else lewat++;
+    });
+    c2?.destroy(); c2 = buat('#c2', total); $('#lewat').textContent = lewat + ' baris tidak dihitung (jumlah tidak terbaca).';
+  };
+  $('#sat').onchange = jumlah; jumlah();
+}
+
+// Buka ulang: tampilkan cache dulu, segarkan di latar
+if (S.token) { if (S.BDN) tampil(); api('data.all').then(d => { Object.assign(S, d); simpan(); if (tab === 'BDN' || tab === 'BMMN') { $('#q') && document.activeElement === $('#q') ? tabel() : tampil(); } }).catch(e => toast(e.message)); }
+else publik();
+</script></body></html>
